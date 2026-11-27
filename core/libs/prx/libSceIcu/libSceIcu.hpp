@@ -63,3 +63,4 @@
 #include "Trie2.hpp"
 #include "CharNames.hpp"
 #include "UprvHelpers.hpp"
+#include "Converter.hpp"
