@@ -65,6 +65,12 @@ public:
     void PatchDeferredPhi(SpirvDeferredPhi phi, std::size_t incoming, std::uint32_t value, std::uint32_t parent);
 
     template<typename... TOperands>
+    [[nodiscard]] std::uint32_t FindType(std::uint32_t opcode, const TOperands&... operands) const {
+        const auto found = declarationIds.find(makeTypeKey(opcode, operands...));
+        return found == declarationIds.end() ? 0u : found->second;
+    }
+
+    template<typename... TOperands>
     std::uint32_t Type(std::uint32_t opcode, const TOperands&... operands) {
         return declareType(opcode, makeTypeKey(opcode, operands...));
     }

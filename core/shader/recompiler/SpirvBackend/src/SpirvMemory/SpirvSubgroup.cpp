@@ -2,6 +2,8 @@
 #include "SpirvBackend/SpirvEmitterHelpers.hpp"
 #include "SpirvBackend/SpirvMemory/SpirvSubgroup.hpp"
 #include <algorithm>
+#include <array>
+#include <span>
 #include <spirv/unified1/GLSL.std.450.h>
 #include <spirv/unified1/spirv.hpp>
 #include <stdexcept>
@@ -104,19 +106,138 @@ namespace ShaderRecompiler
             state.module.AddFunction(spv::OpCompositeConstruct, TypeU32Vector(state, 4u), result, low, high, ConstantU32(state, 0u), ConstantU32(state, 0u));
         }
 
+        enum class SpannedElementKind {
+            Unsupported,
+            Bool,
+            U32,
+            Bitcast32,
+            Scalar64,
+        };
+
+        struct SpannedShuffleLayout {
+            SpannedElementKind kind = SpannedElementKind::Unsupported;
+            std::uint32_t elementType = 0u;
+            std::uint32_t components = 0u;
+        };
+
+        SpannedShuffleLayout ClassifySpannedShuffleType(const SpirvEmitterState& state, std::uint32_t type) {
+            if (type == 0u) return {};
+            const auto boolType = state.module.FindType(spv::OpTypeBool);
+            const auto u32Type = state.module.FindType(spv::OpTypeInt, 32u, 0u);
+            const auto i32Type = state.module.FindType(spv::OpTypeInt, 32u, 1u);
+            const auto f32Type = state.module.FindType(spv::OpTypeFloat, 32u);
+            if (type == boolType) return {SpannedElementKind::Bool, boolType, 1u};
+            if (type == u32Type) return {SpannedElementKind::U32, u32Type, 1u};
+            if (type == f32Type || type == i32Type) return {SpannedElementKind::Bitcast32, type, 1u};
+
+            const auto u64Type = state.module.FindType(spv::OpTypeInt, 64u, 0u);
+            const auto i64Type = state.module.FindType(spv::OpTypeInt, 64u, 1u);
+            const auto f64Type = state.module.FindType(spv::OpTypeFloat, 64u);
+            if ((u64Type != 0u && type == u64Type) || (i64Type != 0u && type == i64Type) || (f64Type != 0u && type == f64Type)) {
+                return {SpannedElementKind::Scalar64, type, 2u};
+            }
+
+            if (u32Type != 0u) {
+                for (std::uint32_t count = 2u; count <= 4u; ++count) {
+                    if (state.module.FindType(spv::OpTypeVector, u32Type, count) == type) {
+                        return {SpannedElementKind::U32, u32Type, count};
+                    }
+                }
+                if (state.module.FindType(spv::OpTypeStruct, u32Type, u32Type) == type) {
+                    return {SpannedElementKind::U32, u32Type, 2u};
+                }
+            }
+            if (i32Type != 0u) {
+                for (std::uint32_t count = 2u; count <= 4u; ++count) {
+                    if (state.module.FindType(spv::OpTypeVector, i32Type, count) == type) {
+                        return {SpannedElementKind::Bitcast32, i32Type, count};
+                    }
+                }
+                if (state.module.FindType(spv::OpTypeStruct, i32Type, i32Type) == type) {
+                    return {SpannedElementKind::Bitcast32, i32Type, 2u};
+                }
+            }
+            if (f32Type != 0u) {
+                for (std::uint32_t count = 2u; count <= 4u; ++count) {
+                    if (state.module.FindType(spv::OpTypeVector, f32Type, count) == type) {
+                        return {SpannedElementKind::Bitcast32, f32Type, count};
+                    }
+                }
+            }
+            if (boolType != 0u) {
+                for (std::uint32_t count = 2u; count <= 4u; ++count) {
+                    if (state.module.FindType(spv::OpTypeVector, boolType, count) == type) {
+                        return {SpannedElementKind::Bool, boolType, count};
+                    }
+                }
+            }
+            return {};
+        }
+
+        std::uint32_t SpannedExchangeWord(SpirvEmitterState& state, std::uint32_t ownSlot, std::uint32_t targetSlot, std::uint32_t word) {
+            SpannedBarrier(state);
+            state.module.AddFunction(spv::OpStore, ownSlot, word);
+            SpannedBarrier(state);
+            const auto read = state.module.AllocateId();
+            state.module.AddFunction(spv::OpLoad, TypeU32(state), read, targetSlot);
+            return read;
+        }
+
+        std::uint32_t SpannedEncodeScalar(SpirvEmitterState& state, SpannedElementKind kind, std::uint32_t value) {
+            if (kind == SpannedElementKind::Bool) return Select(state, TypeU32(state), value, ConstantU32(state, 1u), ConstantU32(state, 0u));
+            if (kind == SpannedElementKind::Bitcast32) return Unary(state, spv::OpBitcast, TypeU32(state), value);
+            return value;
+        }
+
+        void SpannedDecodeScalar(SpirvEmitterState& state, SpannedElementKind kind, std::uint32_t type, std::uint32_t result, std::uint32_t word) {
+            if (kind == SpannedElementKind::Bool) state.module.AddFunction(spv::OpINotEqual, type, result, word, ConstantU32(state, 0u));
+            else if (kind == SpannedElementKind::Bitcast32) state.module.AddFunction(spv::OpBitcast, type, result, word);
+            else state.module.AddFunction(spv::OpCopyObject, type, result, word);
+        }
+
         void SpannedShuffle(SpirvEmitterState& state, std::uint32_t type, std::uint32_t result, std::uint32_t value, std::uint32_t lane) {
-            const bool boolean = type == TypeBool(state);
-            if (!boolean && type != TypeU32(state) && type != TypeF32(state)) throw SpannedWaveUnsupported("a spanned wave shuffles only 32-bit and boolean values");
-            std::uint32_t word = value;
-            if (boolean) word = Select(state, TypeU32(state), value, ConstantU32(state, 1u), ConstantU32(state, 0u));
-            else if (type != TypeU32(state)) word = Unary(state, spv::OpBitcast, TypeU32(state), value);
-            SpannedBarrier(state);
-            state.module.AddFunction(spv::OpStore, SpannedSlot(state, SpannedLane(state)), word);
-            SpannedBarrier(state);
-            const auto read = SpannedLoad(state, EmitBinaryU32(state, spv::OpBitwiseAnd, lane, ConstantU32(state, 63u)));
-            if (boolean) state.module.AddFunction(spv::OpINotEqual, type, result, read, ConstantU32(state, 0u));
-            else if (type != TypeU32(state)) state.module.AddFunction(spv::OpBitcast, type, result, read);
-            else state.module.AddFunction(spv::OpCopyObject, type, result, read);
+            const auto layout = ClassifySpannedShuffleType(state, type);
+            if (layout.kind == SpannedElementKind::Unsupported) {
+                FailEmit("spanned wave shuffle received an unrecognized value type");
+            }
+            const auto ownSlot = SpannedSlot(state, SpannedLane(state));
+            const auto targetSlot = SpannedSlot(state, EmitBinaryU32(state, spv::OpBitwiseAnd, lane, ConstantU32(state, 63u)));
+            if (layout.kind == SpannedElementKind::Scalar64) {
+                const auto pairType = TypeU32Vector(state, 2u);
+                const auto packed = Unary(state, spv::OpBitcast, pairType, value);
+                const auto low = state.module.AllocateId();
+                const auto high = state.module.AllocateId();
+                state.module.AddFunction(spv::OpCompositeExtract, TypeU32(state), low, packed, 0u);
+                state.module.AddFunction(spv::OpCompositeExtract, TypeU32(state), high, packed, 1u);
+                const auto exchangedLow = SpannedExchangeWord(state, ownSlot, targetSlot, low);
+                const auto exchangedHigh = SpannedExchangeWord(state, ownSlot, targetSlot, high);
+                const auto rebuilt = state.module.AllocateId();
+                state.module.AddFunction(spv::OpCompositeConstruct, pairType, rebuilt, exchangedLow, exchangedHigh);
+                state.module.AddFunction(spv::OpBitcast, type, result, rebuilt);
+                return;
+            }
+            if (layout.components == 1u) {
+                const auto word = SpannedEncodeScalar(state, layout.kind, value);
+                const auto read = SpannedExchangeWord(state, ownSlot, targetSlot, word);
+                SpannedDecodeScalar(state, layout.kind, type, result, read);
+                return;
+            }
+            std::array<std::uint32_t, 4> exchanged{};
+            for (std::uint32_t index = 0u; index < layout.components; ++index) {
+                const auto elem = state.module.AllocateId();
+                state.module.AddFunction(spv::OpCompositeExtract, layout.elementType, elem, value, index);
+                const auto word = SpannedEncodeScalar(state, layout.kind, elem);
+                const auto read = SpannedExchangeWord(state, ownSlot, targetSlot, word);
+                if (layout.kind == SpannedElementKind::U32) {
+                    exchanged[index] = read;
+                } else {
+                    const auto decoded = state.module.AllocateId();
+                    SpannedDecodeScalar(state, layout.kind, layout.elementType, decoded, read);
+                    exchanged[index] = decoded;
+                }
+            }
+            state.module.AddFunction(spv::OpCompositeConstruct, type, result,
+                                     std::span<const std::uint32_t>(exchanged.data(), layout.components));
         }
 
     }
@@ -202,7 +323,7 @@ namespace ShaderRecompiler
             EmitSubgroupShuffle(state, type, result, value, EmitHostSubgroupLane(state, lane));
             return;
         }
-        const bool exchangeable = type == TypeBool(state) || type == TypeU32(state) || type == TypeF32(state);
+        const bool exchangeable = ClassifySpannedShuffleType(state, type).kind != SpannedElementKind::Unsupported;
         if (state.spannedAnySubgroup || (state.spannedShuffleThroughMemory && exchangeable)) {
             const auto half = EmitBinaryU32(state, spv::OpBitwiseAnd, SpannedLane(state), ConstantU32(state, 32u));
             SpannedShuffle(state, type, result, value, EmitBinaryU32(state, spv::OpBitwiseOr, half, EmitBinaryU32(state, spv::OpBitwiseAnd, lane, ConstantU32(state, 31u))));

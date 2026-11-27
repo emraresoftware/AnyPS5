@@ -427,6 +427,31 @@ function(add_shader_recompiler target runtimeTarget)
                     "PATH=path_list_prepend:$<TARGET_FILE_DIR:libc>")
         endif()
     endif()
+    if(BUILD_TESTING AND NOT TARGET spanned_shuffle_tests)
+        add_test_executable(spanned_shuffle_tests
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/SpannedShuffleTests.cpp")
+        target_link_libraries(spanned_shuffle_tests PRIVATE ${target} ${runtimeTarget})
+        if(ANYPS5_ENABLE_SPIRV_TOOLS)
+            target_link_libraries(spanned_shuffle_tests PRIVATE SPIRV-Tools-static)
+        endif()
+        target_include_directories(spanned_shuffle_tests PRIVATE
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/include"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/SpirvBackend/include"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Optimization/include"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/IntermediateRepresentation/include"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Translation/include"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RdnaDecoder/include"
+            ${ANYPS5_SPIRV_HEADERS_INCLUDE_DIR})
+        set_target_properties(spanned_shuffle_tests PROPERTIES CXX_EXTENSIONS OFF)
+        configure_windows_unwind(spanned_shuffle_tests)
+        add_test(NAME spanned_shuffle COMMAND spanned_shuffle_tests)
+        set_tests_properties(spanned_shuffle PROPERTIES TIMEOUT 20)
+        if(MINGW)
+            target_link_libraries(spanned_shuffle_tests PRIVATE libc)
+            set_tests_properties(spanned_shuffle PROPERTIES ENVIRONMENT_MODIFICATION
+                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:libc>")
+        endif()
+    endif()
     if(BUILD_TESTING AND NOT TARGET ir_opcode_traits_tests)
         add_test_executable(ir_opcode_traits_tests
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/IntermediateRepresentation/tests/IrOpcodeTraits.cpp"
