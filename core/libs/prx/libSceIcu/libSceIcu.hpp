@@ -59,3 +59,7 @@
 #include "Copy.hpp"
 #include "UtfConversions.hpp"
 #include "ConverterFileSeparator.hpp"
+#include "Trace.hpp"
+#include "Trie2.hpp"
+#include "CharNames.hpp"
+#include "UprvHelpers.hpp"

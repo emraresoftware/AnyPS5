@@ -1,16 +1,33 @@
 #include "prx/libSceIcu/include/DataSwap.hpp"
+#include "prx/libSceIcu/Configuration.hpp"
 #include "SceTypes.hpp"
 #include "dictionarydata.h"
 #include "normalizer2impl.h"
 #include "rbbidata.h"
 #include "ucmndata.h"
+#include "ucnv_bld.h"
 #include "ucnv_io.h"
 #include "ucol_swp.h"
 #include "udataswp.h"
 #include "uprops.h"
+#include "uresdata.h"
+#include "utrie.h"
+#include "utrie2.h"
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <stdexcept>
+
+#ifdef _WIN32
+#define APS5_SWAP_VA_LIST __builtin_sysv_va_list
+#define APS5_SWAP_VA_START(list, last) __builtin_sysv_va_start(list, last)
+#define APS5_SWAP_VA_END(list) __builtin_sysv_va_end(list)
+#else
+#define APS5_SWAP_VA_LIST std::va_list
+#define APS5_SWAP_VA_START(list, last) va_start(list, last)
+#define APS5_SWAP_VA_END(list) va_end(list)
+#endif
 
 namespace {
 
@@ -155,6 +172,86 @@ std::int32_t Run(const UDataSwapper* swapper, const void* inData, std::int32_t l
     return Function(session.Host(), inData, length, outData, reinterpret_cast<UErrorCode*>(status));
 }
 
+struct OwnedGuestSwapper {
+    GuestSwapper guest;
+    UDataSwapper* native;
+};
+
+static_assert(offsetof(OwnedGuestSwapper, guest) == 0);
+
+std::uint16_t APS5_VABI DirectRead16(std::uint16_t value) {
+    return value;
+}
+
+std::uint16_t APS5_VABI SwapRead16(std::uint16_t value) {
+    return static_cast<std::uint16_t>((value << 8) | (value >> 8));
+}
+
+std::uint32_t APS5_VABI DirectRead32(std::uint32_t value) {
+    return value;
+}
+
+std::uint32_t APS5_VABI SwapRead32(std::uint32_t value) {
+    return (value << 24) | ((value << 8) & 0xff0000u) | ((value >> 8) & 0xff00u) | (value >> 24);
+}
+
+void APS5_VABI DirectWrite16(std::uint16_t* destination, std::uint16_t value) {
+    *destination = value;
+}
+
+void APS5_VABI SwapWrite16(std::uint16_t* destination, std::uint16_t value) {
+    *destination = SwapRead16(value);
+}
+
+void APS5_VABI DirectWrite32(std::uint32_t* destination, std::uint32_t value) {
+    *destination = value;
+}
+
+void APS5_VABI SwapWrite32(std::uint32_t* destination, std::uint32_t value) {
+    *destination = SwapRead32(value);
+}
+
+std::int32_t APS5_VABI OwnedCompareInvChars(const GuestSwapper* swapper, const char* outString, std::int32_t outLength,
+    const char16_t* localString, std::int32_t localLength) {
+    const auto* owner = reinterpret_cast<const OwnedGuestSwapper*>(swapper);
+    const Session session(reinterpret_cast<const UDataSwapper*>(swapper));
+    return owner->native->compareInvChars(session.Host(), outString, outLength, localString, localLength);
+}
+
+template<UDataSwapFn* UDataSwapper::*Member>
+std::int32_t APS5_VABI OwnedSwap(const GuestSwapper* swapper, const void* inData, std::int32_t length, void* outData,
+    UErrorCode* status) {
+    const auto* owner = reinterpret_cast<const OwnedGuestSwapper*>(swapper);
+    const Session session(reinterpret_cast<const UDataSwapper*>(swapper));
+    return (owner->native->*Member)(session.Host(), inData, length, outData, status);
+}
+
+UDataSwapper* WrapNativeSwapper(UDataSwapper* native, std::int32_t* status) {
+    if (!native) return nullptr;
+    auto* owner = static_cast<OwnedGuestSwapper*>(uprv_malloc_nid_postfix(sizeof(OwnedGuestSwapper)));
+    if (!owner) {
+        udata_closeSwapper(native);
+        if (status) *status = static_cast<std::int32_t>(U_MEMORY_ALLOCATION_ERROR);
+        return nullptr;
+    }
+    std::memset(owner, 0, sizeof(*owner));
+    owner->native = native;
+    owner->guest.inIsBigEndian = native->inIsBigEndian;
+    owner->guest.inCharset = native->inCharset;
+    owner->guest.outIsBigEndian = native->outIsBigEndian;
+    owner->guest.outCharset = native->outCharset;
+    owner->guest.readUInt16 = (native->inIsBigEndian == U_IS_BIG_ENDIAN) ? DirectRead16 : SwapRead16;
+    owner->guest.readUInt32 = (native->inIsBigEndian == U_IS_BIG_ENDIAN) ? DirectRead32 : SwapRead32;
+    owner->guest.writeUInt16 = (native->outIsBigEndian == U_IS_BIG_ENDIAN) ? DirectWrite16 : SwapWrite16;
+    owner->guest.writeUInt32 = (native->outIsBigEndian == U_IS_BIG_ENDIAN) ? DirectWrite32 : SwapWrite32;
+    owner->guest.compareInvChars = OwnedCompareInvChars;
+    owner->guest.swapArray16 = OwnedSwap<&UDataSwapper::swapArray16>;
+    owner->guest.swapArray32 = OwnedSwap<&UDataSwapper::swapArray32>;
+    owner->guest.swapArray64 = OwnedSwap<&UDataSwapper::swapArray64>;
+    owner->guest.swapInvChars = OwnedSwap<&UDataSwapper::swapInvChars>;
+    return reinterpret_cast<UDataSwapper*>(&owner->guest);
+}
+
 }
 
 extern "C" {
@@ -198,6 +295,87 @@ std::int32_t APS5_VABI ubrk_swap_nid_postfix(const UDataSwapper* swapper, const 
 std::int32_t APS5_VABI udict_swap_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
     void* outData, std::int32_t* status) {
     return Run<udict_swap>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI utrie2_swap_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<utrie2_swap>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI utrie_swapAnyVersion_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<utrie_swapAnyVersion>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI ucptrie_swap_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<ucptrie_swap>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI ucnv_swap_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<ucnv_swap>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI ures_swap_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<ures_swap>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI udata_swapDataHeader_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<udata_swapDataHeader>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI udata_swapInvStringBlock_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<udata_swapInvStringBlock>(swapper, inData, length, outData, status);
+}
+
+std::int32_t APS5_VABI uprv_ebcdicFromAscii_nid_postfix(const UDataSwapper* swapper, const void* inData, std::int32_t length,
+    void* outData, std::int32_t* status) {
+    return Run<uprv_ebcdicFromAscii>(swapper, inData, length, outData, status);
+}
+
+std::int16_t APS5_VABI udata_readInt16_nid_postfix(const UDataSwapper* swapper, std::int16_t value) {
+    if (!swapper) throw std::invalid_argument("udata_readInt16: null swapper");
+    const auto* guest = reinterpret_cast<const GuestSwapper*>(swapper);
+    return static_cast<std::int16_t>(guest->readUInt16(static_cast<std::uint16_t>(value)));
+}
+
+std::int32_t APS5_VABI udata_readInt32_nid_postfix(const UDataSwapper* swapper, std::int32_t value) {
+    if (!swapper) throw std::invalid_argument("udata_readInt32: null swapper");
+    const auto* guest = reinterpret_cast<const GuestSwapper*>(swapper);
+    return static_cast<std::int32_t>(guest->readUInt32(static_cast<std::uint32_t>(value)));
+}
+
+UDataSwapper* APS5_VABI udata_openSwapper_nid_postfix(std::int8_t inIsBigEndian, std::uint8_t inCharset,
+    std::int8_t outIsBigEndian, std::uint8_t outCharset, std::int32_t* status) {
+    auto* native = udata_openSwapper(inIsBigEndian, inCharset, outIsBigEndian, outCharset, reinterpret_cast<UErrorCode*>(status));
+    return WrapNativeSwapper(native, status);
+}
+
+UDataSwapper* APS5_VABI udata_openSwapperForInputData_nid_postfix(const void* data, std::int32_t length,
+    std::int8_t outIsBigEndian, std::uint8_t outCharset, std::int32_t* status) {
+    auto* native = udata_openSwapperForInputData(data, length, outIsBigEndian, outCharset, reinterpret_cast<UErrorCode*>(status));
+    return WrapNativeSwapper(native, status);
+}
+
+void APS5_VABI udata_closeSwapper_nid_postfix(UDataSwapper* swapper) {
+    if (!swapper) return;
+    auto* owner = reinterpret_cast<OwnedGuestSwapper*>(swapper);
+    udata_closeSwapper(owner->native);
+    IcuReleaseMemory_nid_no_patch(owner);
+}
+
+void APS5_VABI udata_printError_nid_postfix(const UDataSwapper* swapper, const char* fmt, ...) {
+    if (!swapper) return;
+    const auto* guest = reinterpret_cast<const GuestSwapper*>(swapper);
+    if (!guest->printError) return;
+    APS5_SWAP_VA_LIST args;
+    APS5_SWAP_VA_START(args, fmt);
+    guest->printError(guest->printErrorContext, fmt, reinterpret_cast<VaList*>(args));
+    APS5_SWAP_VA_END(args);
 }
 
 }
