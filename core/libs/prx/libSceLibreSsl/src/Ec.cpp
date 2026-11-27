@@ -295,6 +295,7 @@ EcPrivateKey::EcPrivateKey(const NamedCurve& named) : curve(named) {
 }
 
 EcPrivateKey::~EcPrivateKey() {
+    if (bignum) BN_free_nid_postfix(bignum);
     mbedtls_mpi_free(&value);
 }
 
@@ -785,13 +786,67 @@ int APS5_VABI EC_KEY_set_group_nid_postfix(EcKey* key, const EcGroup* group) {
     if (key == nullptr) APS5_INVALID_ARG_EX;
     if (group) {
         if (key->publicKey) RequireSameCurve(*group, key->publicKey->curve, "EC_KEY_set_group: a curve other than the one of the key's public key");
-        if (key->privateKey) RequireSameCurve(*group, key->privateKey->curve, "EC_KEY_set_group: a curve other than the one of the key's private key");
+        if (key->privateKey) {
+            if (key->privateKey->curve.nid == 0) key->privateKey->curve = group->curve;
+            else RequireSameCurve(*group, key->privateKey->curve, "EC_KEY_set_group: a curve other than the one of the key's private key");
+        }
     }
     EcGroup* copy = group ? new EcGroup(group->curve) : nullptr;
     if (copy) copy->asn1Flag = group->asn1Flag;
     delete key->group;
     key->group = copy;
     return copy ? 1 : 0;
+}
+
+const Bignum* APS5_VABI EC_KEY_get0_private_key_nid_postfix(const EcKey* key) {
+    if (key == nullptr) APS5_INVALID_ARG_EX;
+    if (!key->privateKey) return nullptr;
+    if (!key->privateKey->bignum) {
+        const std::size_t size = mbedtls_mpi_size(&key->privateKey->value);
+        std::vector<unsigned char> bytes(size);
+        if (size > 0) Check(mbedtls_mpi_write_binary(&key->privateKey->value, bytes.data(), size), __func__);
+        key->privateKey->bignum = BN_bin2bn_nid_postfix(bytes.data(), static_cast<int>(size), nullptr);
+        if (!key->privateKey->bignum) {
+            LibreSslPutError_nid_no_patch(ErrorLibraryEc, 0xfff, ReasonMallocFailure, __FILE__, __LINE__);
+            return nullptr;
+        }
+        if (mbedtls_mpi_cmp_int(&key->privateKey->value, 0) < 0 && key->privateKey->bignum->top > 0) key->privateKey->bignum->neg = 1;
+    }
+    return key->privateKey->bignum;
+}
+
+int APS5_VABI EC_KEY_set_private_key_nid_postfix(EcKey* key, const Bignum* privKey) {
+    if (key == nullptr) APS5_INVALID_ARG_EX;
+    if (privKey == nullptr) {
+        delete key->privateKey;
+        key->privateKey = nullptr;
+        return 0;
+    }
+    const NamedCurve curve = key->group ? key->group->curve : NamedCurve{0, MBEDTLS_ECP_DP_NONE};
+    auto copy = std::make_unique<EcPrivateKey>(curve);
+    const std::size_t limbBytes = privKey->top > 0 ? static_cast<std::size_t>(privKey->top) * sizeof(*privKey->d) : 0;
+    if (limbBytes > 0) {
+        Check(mbedtls_mpi_read_binary_le(&copy->value, reinterpret_cast<const unsigned char*>(privKey->d), limbBytes), __func__);
+    } else {
+        Check(mbedtls_mpi_lset(&copy->value, 0), __func__);
+    }
+    if (privKey->neg && mbedtls_mpi_cmp_int(&copy->value, 0) != 0) {
+        Mpi zero;
+        Check(mbedtls_mpi_lset(&zero.value, 0), __func__);
+        Check(mbedtls_mpi_sub_mpi(&copy->value, &zero.value, &copy->value), __func__);
+    }
+    const int numBytes = (BN_num_bits_nid_postfix(privKey) + 7) / 8;
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(numBytes));
+    if (numBytes > 0) BN_bn2bin_nid_postfix(privKey, bytes.data());
+    copy->bignum = BN_bin2bn_nid_postfix(bytes.data(), numBytes, nullptr);
+    if (!copy->bignum) {
+        LibreSslPutError_nid_no_patch(ErrorLibraryEc, 0xfff, ReasonMallocFailure, __FILE__, __LINE__);
+        return 0;
+    }
+    if (privKey->neg && copy->bignum->top > 0) copy->bignum->neg = 1;
+    delete key->privateKey;
+    key->privateKey = copy.release();
+    return 1;
 }
 
 const EcPoint* APS5_VABI EC_KEY_get0_public_key_nid_postfix(const EcKey* key) {
@@ -822,6 +877,10 @@ int APS5_VABI EC_KEY_generate_key_nid_postfix(EcKey* key) {
     }
     EcGroup& group = *key->group;
     if (!key->privateKey) key->privateKey = new EcPrivateKey(group.curve);
+    if (key->privateKey->bignum) {
+        BN_free_nid_postfix(key->privateKey->bignum);
+        key->privateKey->bignum = nullptr;
+    }
     if (!key->publicKey) key->publicKey = new EcPoint(group.curve);
     Check(mbedtls_ecp_gen_keypair(&group.group, &key->privateKey->value, &key->publicKey->point, HostRandom, nullptr), __func__);
     return 1;

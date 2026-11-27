@@ -6,6 +6,8 @@
 #include "mbedtls/bignum.h"
 #include "mbedtls/ecp.h"
 
+struct Bignum;
+
 struct NamedCurve {
     int nid;
     mbedtls_ecp_group_id id;
@@ -41,8 +43,9 @@ struct EcPrivateKey {
     EcPrivateKey(const EcPrivateKey&) = delete;
     EcPrivateKey& operator=(const EcPrivateKey&) = delete;
 
-    const NamedCurve curve;
+    NamedCurve curve;
     mbedtls_mpi value;
+    Bignum* bignum = nullptr;
 };
 
 struct EcKey {

@@ -404,13 +404,14 @@ std::int64_t APS5_VABI SSL_CTX_ctrl_nid_postfix(LibreSslCtx* ctx, int cmd, std::
         CopyGuestBytesOutPreservingErrno(parg, &extraCerts, sizeof(extraCerts), __func__);
         return 1;
     }
+    case SetGroupsList:
+        return SSL_CTX_set1_groups_list_nid_postfix(ctx, static_cast<const char*>(parg));
     case SetTmpDh:
     case SetTmpEcdh:
     case ExtraChainCert:
     case SessNumber:
     case ClearExtraChainCerts:
     case SetGroups:
-    case SetGroupsList:
     case SetEcdhAuto:
     case SetDhAuto: UnsupportedCommand(__func__, cmd);
     default: return 0;
@@ -481,6 +482,76 @@ void* APS5_VABI SSL_CTX_get_ex_data_nid_postfix(const LibreSslCtx* ctx, int inde
     const auto* const data = static_cast<const LibreSslStack*>(ReadField(GuestInternal(ctx, __func__), &LibreSslCtxInternal::exData, __func__));
     if (!data || index >= sk_num_nid_postfix(data)) return nullptr;
     return sk_value_nid_postfix(data, index);
+}
+
+int APS5_VABI SSL_CTX_set_alpn_protos_nid_postfix(LibreSslCtx* ctx, const unsigned char* protos, unsigned int protosLen) {
+    if (!ctx || !protos || protosLen == 0) return 1;
+    LibreSslCtxInternal& internal = Internal(ctx, __func__);
+    auto* copy = static_cast<unsigned char*>(malloc_nid_postfix(protosLen));
+    if (!copy) return 1;
+    CopyGuestBytesInPreservingErrno(copy, protos, protosLen, __func__);
+    free_nid_postfix(internal.alpnClientProtoList);
+    internal.alpnClientProtoList = copy;
+    internal.alpnClientProtoListLen = protosLen;
+    return 0;
+}
+
+int APS5_VABI SSL_CTX_set1_groups_list_nid_postfix(LibreSslCtx* ctx, const char* groups) {
+    if (!ctx || !groups) return 0;
+    LibreSslCtxInternal& internal = Internal(ctx, __func__);
+    std::string list;
+    if (CopyGuestString_nid_no_patch(groups, 65536, list) != 0) return 0;
+
+    static constexpr int CurveNids[] = {
+        721, 722, 723, 724, 725, 726, 727, 728, 729, 730,
+        731, 732, 733, 734, 708, 709, 710, 711, 409, 712,
+        713, 714, 415, 715, 716, 928, 932, 934, 950,
+    };
+    struct NistAlias {
+        const char* name;
+        int nid;
+    };
+    static constexpr NistAlias NistAliases[] = {
+        {"B-163", 723}, {"B-233", 727}, {"B-283", 730}, {"B-409", 732}, {"B-571", 734},
+        {"K-163", 721}, {"K-233", 726}, {"K-283", 729}, {"K-409", 731}, {"K-571", 733},
+        {"P-192", 409}, {"P-224", 713}, {"P-256", 415}, {"P-384", 715}, {"P-521", 716},
+    };
+
+    std::vector<std::uint16_t> parsed;
+    std::size_t pos = 0;
+    for (;;) {
+        const std::size_t colon = list.find(':', pos);
+        const std::string token = colon == std::string::npos ? list.substr(pos) : list.substr(pos, colon - pos);
+        int nid = OBJ_sn2nid_nid_postfix(token.c_str());
+        if (nid == 0) {
+            for (const auto& alias : NistAliases) {
+                if (token == alias.name) {
+                    nid = alias.nid;
+                    break;
+                }
+            }
+        }
+        if (nid == 0) return 0;
+        std::uint16_t groupId = 0;
+        for (std::size_t index = 0; index < std::size(CurveNids); ++index) {
+            if (CurveNids[index] == nid) {
+                groupId = static_cast<std::uint16_t>(index + 1);
+                break;
+            }
+        }
+        if (groupId == 0) return 0;
+        parsed.push_back(groupId);
+        if (colon == std::string::npos) break;
+        pos = colon + 1;
+    }
+
+    auto* allocated = static_cast<std::uint16_t*>(malloc_nid_postfix(parsed.size() * sizeof(std::uint16_t)));
+    if (!allocated) return 0;
+    std::memcpy(allocated, parsed.data(), parsed.size() * sizeof(std::uint16_t));
+    free_nid_postfix(internal.tlsextSupportedgroups);
+    internal.tlsextSupportedgroups = allocated;
+    internal.tlsextSupportedgroupsLength = parsed.size();
+    return 1;
 }
 
 }

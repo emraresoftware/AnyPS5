@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdarg>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -447,6 +448,50 @@ int APS5_VABI BIO_puts_nid_postfix(LibreSsl::Bio* bio, const char* source) {
     const int result = bio->method->puts(bio, source);
     if (result > 0) bio->bytesWritten += static_cast<std::uint64_t>(result);
     return callback ? static_cast<int>(callback(bio, 0x84, source, 0, 0, result)) : result;
+}
+
+int APS5_VABI BIO_printf_nid_postfix(LibreSsl::Bio* bio, const char* format, ...) {
+    if (!bio || !format) return -1;
+    char stackBuffer[1024];
+#ifdef _WIN32
+    __builtin_sysv_va_list args;
+    __builtin_sysv_va_start(args, format);
+    __builtin_sysv_va_list copy;
+    __builtin_sysv_va_copy(copy, args);
+    const int needed = vsnprintf_nid_postfix(stackBuffer, sizeof(stackBuffer), format, reinterpret_cast<VaList*>(args));
+    __builtin_sysv_va_end(args);
+    if (needed < 0) {
+        __builtin_sysv_va_end(copy);
+        return -1;
+    }
+    if (static_cast<std::size_t>(needed) < sizeof(stackBuffer)) {
+        __builtin_sysv_va_end(copy);
+        return LibreSslBioWrite_nid_no_patch(bio, stackBuffer, needed);
+    }
+    std::vector<char> heapBuffer(static_cast<std::size_t>(needed) + 1);
+    const int written = vsnprintf_nid_postfix(heapBuffer.data(), heapBuffer.size(), format, reinterpret_cast<VaList*>(copy));
+    __builtin_sysv_va_end(copy);
+#else
+    std::va_list args;
+    va_start(args, format);
+    std::va_list copy;
+    va_copy(copy, args);
+    const int needed = vsnprintf_nid_postfix(stackBuffer, sizeof(stackBuffer), format, reinterpret_cast<VaList*>(args));
+    va_end(args);
+    if (needed < 0) {
+        va_end(copy);
+        return -1;
+    }
+    if (static_cast<std::size_t>(needed) < sizeof(stackBuffer)) {
+        va_end(copy);
+        return LibreSslBioWrite_nid_no_patch(bio, stackBuffer, needed);
+    }
+    std::vector<char> heapBuffer(static_cast<std::size_t>(needed) + 1);
+    const int written = vsnprintf_nid_postfix(heapBuffer.data(), heapBuffer.size(), format, reinterpret_cast<VaList*>(copy));
+    va_end(copy);
+#endif
+    if (written < 0) return -1;
+    return LibreSslBioWrite_nid_no_patch(bio, heapBuffer.data(), written);
 }
 
 }

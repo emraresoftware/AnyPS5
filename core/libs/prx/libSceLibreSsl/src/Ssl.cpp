@@ -206,6 +206,17 @@ void* APS5_VABI SSL_get_wbio_nid_postfix(const LibreSslSsl* ssl) {
     return Connection(ssl, __func__).wbio;
 }
 
+LibreSslX509VerifyParam* APS5_VABI SSL_get0_param_nid_postfix(LibreSslSsl* ssl) {
+    return static_cast<LibreSslX509VerifyParam*>(Connection(ssl, __func__).param);
+}
+
+const char* APS5_VABI SSL_get_servername_nid_postfix(const LibreSslSsl* ssl, int type) {
+    const LibreSslSsl& connection = Connection(ssl, __func__);
+    if (type != SslLayout::TlsExtNameTypeHostName) return nullptr;
+    const auto* session = static_cast<const LibreSslSession*>(connection.session);
+    return session && !connection.tlsextHostname ? session->tlsextHostname : connection.tlsextHostname;
+}
+
 int APS5_VABI SSL_version_nid_postfix(const LibreSslSsl* ssl) {
     return Connection(ssl, __func__).version;
 }

@@ -627,6 +627,11 @@ LibreSslCtx* APS5_VABI SSL_set_SSL_CTX_nid_postfix(LibreSslSsl* ssl, LibreSslCtx
     return ctx;
 }
 
+void APS5_VABI SSL_set_bio_nid_postfix(LibreSslSsl* ssl, LibreSsl::Bio* rbio, LibreSsl::Bio* wbio) {
+    if (!ssl) throw std::invalid_argument(std::string(__func__) + ": null connection");
+    SetBio(*ssl, rbio, wbio);
+}
+
 int APS5_VABI SSL_set_fd_nid_postfix(LibreSslSsl* ssl, int fd) {
     if (!ssl) throw std::invalid_argument(std::string(__func__) + ": null connection");
     LibreSsl::Bio* bio = LibreSslNewSocketBio_nid_no_patch(fd);

@@ -9,6 +9,7 @@ static_assert(offsetof(LibreSslCertKey, privatekey) == 8);
 static_assert(sizeof(LibreSslCert) == 256);
 static_assert(sizeof(LibreSslSession) == 232);
 static_assert(offsetof(LibreSslSession, cipher) == 168);
+static_assert(offsetof(LibreSslSession, tlsextHostname) == 192);
 
 namespace {
 

@@ -169,12 +169,6 @@ static_assert(offsetof(X509Extension, value) == 16);
 
 extern "C" {
 
-APS5_DUMMY_FUN
-int APS5_VABI BIO_printf_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
 int APS5_VABI BIO_write_nid_postfix(LibreSsl::Bio* bio, const void* source, int size) {
     return LibreSslBioWrite_nid_no_patch(bio, source, size);
 }
@@ -226,16 +220,6 @@ int APS5_VABI DES_set_key_nid_postfix(const unsigned char* key, unsigned char* s
 void APS5_VABI DES_set_odd_parity_nid_postfix(unsigned char* key) {
     if (key == nullptr) APS5_INVALID_ARG_EX;
     mbedtls_des_key_set_parity(key);
-}
-
-int APS5_VABI EC_KEY_get0_private_key_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
-int APS5_VABI EC_KEY_set_private_key_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
 }
 
 int APS5_VABI OCSP_basic_verify_nid_postfix(LibreSslOcspBasicResponse* response, LibreSslStack* certificates, LibreSslX509Store* store, std::uint64_t flags) {
@@ -312,18 +296,6 @@ int APS5_VABI SSL_CTX_load_verify_mem_nid_postfix(void) {
     NotImplemented_nid_no_patch(__func__);
     return 0;
 }
-
-int APS5_VABI SSL_CTX_set1_groups_list_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
-int APS5_VABI SSL_CTX_set_alpn_protos_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
-
 
 int APS5_VABI SSL_CTX_use_PrivateKey_nid_postfix(LibreSslCtx*, void* pkey) {
     if (!pkey) {
@@ -450,11 +422,6 @@ void APS5_VABI SSL_SESSION_free_nid_postfix(void* session) {
     NotImplemented_nid_no_patch(__func__);
 }
 
-int APS5_VABI SSL_get0_param_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
 void* APS5_VABI SSL_get1_session_nid_postfix(LibreSslSsl* ssl) {
     if (!ssl) NotImplemented_nid_no_patch(__func__);
     if (!ssl->session) return nullptr;
@@ -472,23 +439,11 @@ LibreSslX509* APS5_VABI SSL_get_peer_certificate_nid_postfix(const LibreSslSsl* 
     NotImplemented_nid_no_patch(__func__);
 }
 
-
-int APS5_VABI SSL_get_servername_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
-
-
 int APS5_VABI SSL_library_init_nid_postfix(void) {
     return 1;
 }
 
 void APS5_VABI SSL_load_error_strings_nid_postfix(void) {}
-
-int APS5_VABI SSL_set_bio_nid_postfix(void) {
-    NotImplemented_nid_no_patch(__func__);
-    return 0;
-}
 
 int APS5_VABI SSL_set_session_nid_postfix(void) {
     NotImplemented_nid_no_patch(__func__);

@@ -932,4 +932,15 @@ if(BUILD_TESTING)
         set_tests_properties(guest_libressl_x509_name_print_ex PROPERTIES ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:libSceLibreSsl>")
     endif()
+
+    add_test_executable(guest_libressl_ssl_and_ec_api_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/SslAndEcApi.cpp)
+    target_include_directories(guest_libressl_ssl_and_ec_api_tests PRIVATE ${LIBS_INCLUDE_DIR})
+    target_link_libraries(guest_libressl_ssl_and_ec_api_tests PRIVATE libSceLibreSsl libc)
+    configure_windows_unwind(guest_libressl_ssl_and_ec_api_tests)
+    add_test(NAME guest_libressl_ssl_and_ec_api COMMAND guest_libressl_ssl_and_ec_api_tests)
+    set_tests_properties(guest_libressl_ssl_and_ec_api PROPERTIES TIMEOUT 30)
+    if(WIN32)
+        set_tests_properties(guest_libressl_ssl_and_ec_api PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:libSceLibreSsl>")
+    endif()
 endif()
