@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   progress:
-    if: ${{ !github.event.repository.fork }}
+    if: ${{ !github.event.repository.fork || github.repository == 'emraresoftware/AnyPS5' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

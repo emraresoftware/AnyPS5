@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   pages:
-    if: ${{ !github.event.repository.fork && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ (!github.event.repository.fork || github.repository == 'emraresoftware/AnyPS5') && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
