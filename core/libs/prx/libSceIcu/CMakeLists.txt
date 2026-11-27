@@ -1244,4 +1244,15 @@ if(BUILD_TESTING)
         set_tests_properties(guest_icu_converter PROPERTIES ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:libSceIcu>")
     endif()
+
+    add_test_executable(guest_icu_utext_api_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/UTextApi.cpp)
+    target_include_directories(guest_icu_utext_api_tests PRIVATE ${LIBS_INCLUDE_DIR})
+    target_link_libraries(guest_icu_utext_api_tests PRIVATE libSceIcu libc)
+    configure_windows_unwind(guest_icu_utext_api_tests)
+    add_test(NAME guest_icu_utext_api COMMAND guest_icu_utext_api_tests)
+    set_tests_properties(guest_icu_utext_api PROPERTIES TIMEOUT 30)
+    if(WIN32)
+        set_tests_properties(guest_icu_utext_api PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:libSceIcu>")
+    endif()
 endif()

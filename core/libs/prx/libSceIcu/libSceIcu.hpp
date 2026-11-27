@@ -64,3 +64,4 @@
 #include "CharNames.hpp"
 #include "UprvHelpers.hpp"
 #include "Converter.hpp"
+#include "UText.hpp"
