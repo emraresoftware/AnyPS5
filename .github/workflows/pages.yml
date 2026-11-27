@@ -33,6 +33,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -46,9 +47,6 @@ jobs:
     if: ${{ (!github.event.repository.fork || github.repository == 'emraresoftware/AnyPS5') && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,5 +82,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: build-wasm/web
+
+  deploy:
+    needs: pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5
