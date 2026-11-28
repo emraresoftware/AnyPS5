@@ -20,6 +20,23 @@ foreach(ICU_NORMALIZATION_FILE IN LISTS ICU_NORMALIZATION_FILES)
 endforeach()
 configure_file(${CMAKE_CURRENT_LIST_DIR}/IcuNormalizationData.cpp.in ${ICU_NORMALIZATION_SOURCE} @ONLY)
 
+set(ICU_BREAK_RULES_SOURCE ${ICU_NORMALIZATION_DIR}/BreakRulesData.cpp)
+set(ICU_BREAK_RULE_DECLARATIONS "")
+set(ICU_BREAK_RULE_ENTRIES "")
+set(ICU_BREAK_RULE_FILES char.txt word.txt line.txt sent.txt title.txt)
+foreach(ICU_BREAK_RULE_FILE IN LISTS ICU_BREAK_RULE_FILES)
+    string(MAKE_C_IDENTIFIER ${ICU_BREAK_RULE_FILE} ICU_BREAK_RULE_NAME)
+    set(ICU_BREAK_RULE_INPUT ${ICU_SOURCE_DIR}/data/brkitr/rules/${ICU_BREAK_RULE_FILE})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ICU_BREAK_RULE_INPUT})
+    file(READ ${ICU_BREAK_RULE_INPUT} ICU_BREAK_RULE_HEX HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ICU_BREAK_RULE_BYTES "${ICU_BREAK_RULE_HEX}")
+    string(APPEND ICU_BREAK_RULE_DECLARATIONS
+        "constexpr unsigned char ${ICU_BREAK_RULE_NAME}[]{${ICU_BREAK_RULE_BYTES}};\n")
+    string(APPEND ICU_BREAK_RULE_ENTRIES
+        "    {${ICU_BREAK_RULE_NAME}, sizeof(${ICU_BREAK_RULE_NAME})},\n")
+endforeach()
+configure_file(${CMAKE_CURRENT_LIST_DIR}/IcuBreakRulesData.cpp.in ${ICU_BREAK_RULES_SOURCE} @ONLY)
+
 add_library(icu_common STATIC EXCLUDE_FROM_ALL
     ${ICU_SOURCE_DIR}/common/appendable.cpp
     ${ICU_SOURCE_DIR}/common/bmpset.cpp
@@ -139,7 +156,43 @@ target_sources(icu_common PRIVATE
     ${ICU_SOURCE_DIR}/common/static_unicode_sets.cpp
     ${ICU_SOURCE_DIR}/common/ustrcase_locale.cpp
     ${ICU_SOURCE_DIR}/common/ustrenum.cpp
-    ${ICU_SOURCE_DIR}/common/utypes.cpp)
+    ${ICU_SOURCE_DIR}/common/utypes.cpp
+    ${ICU_SOURCE_DIR}/common/brkeng.cpp
+    ${ICU_SOURCE_DIR}/common/brkiter.cpp
+    ${ICU_SOURCE_DIR}/common/chariter.cpp
+    ${ICU_SOURCE_DIR}/common/dictbe.cpp
+    ${ICU_SOURCE_DIR}/common/filteredbrk.cpp
+    ${ICU_SOURCE_DIR}/common/lstmbe.cpp
+    ${ICU_SOURCE_DIR}/common/mlbe.cpp
+    ${ICU_SOURCE_DIR}/common/rbbi.cpp
+    ${ICU_SOURCE_DIR}/common/rbbi_cache.cpp
+    ${ICU_SOURCE_DIR}/common/rbbinode.cpp
+    ${ICU_SOURCE_DIR}/common/rbbirb.cpp
+    ${ICU_SOURCE_DIR}/common/rbbiscan.cpp
+    ${ICU_SOURCE_DIR}/common/rbbisetb.cpp
+    ${ICU_SOURCE_DIR}/common/rbbistbl.cpp
+    ${ICU_SOURCE_DIR}/common/rbbitblb.cpp
+    ${ICU_SOURCE_DIR}/common/schriter.cpp
+    ${ICU_SOURCE_DIR}/common/serv.cpp
+    ${ICU_SOURCE_DIR}/common/servlk.cpp
+    ${ICU_SOURCE_DIR}/common/servlkf.cpp
+    ${ICU_SOURCE_DIR}/common/servls.cpp
+    ${ICU_SOURCE_DIR}/common/servnotf.cpp
+    ${ICU_SOURCE_DIR}/common/servrbf.cpp
+    ${ICU_SOURCE_DIR}/common/servslkf.cpp
+    ${ICU_SOURCE_DIR}/common/ubrk.cpp
+    ${ICU_SOURCE_DIR}/common/ucasemap.cpp
+    ${ICU_SOURCE_DIR}/common/uchriter.cpp
+    ${ICU_SOURCE_DIR}/common/ustr_titlecase_brkiter.cpp
+    ${ICU_SOURCE_DIR}/common/locbased.cpp
+    ${ICU_SOURCE_DIR}/common/locutil.cpp
+    ${ICU_SOURCE_DIR}/common/resbund.cpp
+    ${ICU_SOURCE_DIR}/common/stringtriebuilder.cpp
+    ${ICU_SOURCE_DIR}/common/ucharstriebuilder.cpp
+    ${ICU_SOURCE_DIR}/common/uhash_us.cpp
+    ${ICU_SOURCE_DIR}/common/ustack.cpp
+    ${ICU_SOURCE_DIR}/common/uvectr64.cpp
+    ${ICU_BREAK_RULES_SOURCE})
 if(WIN32)
     target_sources(icu_common PRIVATE ${ICU_SOURCE_DIR}/common/wintz.cpp)
 endif()

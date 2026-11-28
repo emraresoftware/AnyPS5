@@ -4,21 +4,6 @@
 
 extern "C" {
 
-int APS5_VABI ubrk_close();
-int APS5_VABI ubrk_countAvailable();
-int APS5_VABI ubrk_current();
-int APS5_VABI ubrk_first();
-int APS5_VABI ubrk_following();
-int APS5_VABI ubrk_getAvailable();
-int APS5_VABI ubrk_getRuleStatus();
-int APS5_VABI ubrk_isBoundary();
-int APS5_VABI ubrk_last();
-int APS5_VABI ubrk_next();
-int APS5_VABI ubrk_open();
-int APS5_VABI ubrk_preceding();
-int APS5_VABI ubrk_previous();
-int APS5_VABI ubrk_setText();
-int APS5_VABI ubrk_setUText();
 const char* APS5_VABI ucnv_getCanonicalName(const char* alias, const char* standard, std::int32_t* status);
 std::int32_t APS5_VABI uloc_canonicalize(const char* locale, char* result, std::int32_t capacity, std::int32_t* status);
 std::int32_t APS5_VABI uloc_forLanguageTag(const char* langtag, char* localeID, std::int32_t capacity, std::int32_t* parsedLength, std::int32_t* status);

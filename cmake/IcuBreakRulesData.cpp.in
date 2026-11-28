@@ -1,0 +1,30 @@
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+namespace {
+
+@ICU_BREAK_RULE_DECLARATIONS@
+
+struct BreakRuleEntry {
+    const unsigned char* data;
+    std::size_t size;
+};
+
+constexpr BreakRuleEntry BreakRuleEntries[] = {
+@ICU_BREAK_RULE_ENTRIES@
+};
+
+}
+
+namespace Icu {
+
+std::string_view DefaultBreakRuleText(std::int32_t type) {
+    if (type < 0 || static_cast<std::size_t>(type) >= sizeof(BreakRuleEntries) / sizeof(BreakRuleEntries[0])) {
+        return {};
+    }
+    const auto& entry = BreakRuleEntries[static_cast<std::size_t>(type)];
+    return {reinterpret_cast<const char*>(entry.data), entry.size};
+}
+
+}

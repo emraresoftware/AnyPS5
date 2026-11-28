@@ -67,3 +67,4 @@
 #include "UText.hpp"
 #include "ResourceBundleApi.hpp"
 #include "LocaleAndCurrency.hpp"
+#include "BreakIterator.hpp"
