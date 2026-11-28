@@ -66,3 +66,4 @@
 #include "Converter.hpp"
 #include "UText.hpp"
 #include "ResourceBundleApi.hpp"
+#include "LocaleAndCurrency.hpp"

@@ -133,6 +133,11 @@ target_sources(icu_common PRIVATE
     ${ICU_SOURCE_DIR}/common/uloc_tag.cpp
     ${ICU_SOURCE_DIR}/common/uresbund.cpp
     ${ICU_SOURCE_DIR}/common/uresdata.cpp
+    ${ICU_SOURCE_DIR}/common/ucurr.cpp
+    ${ICU_SOURCE_DIR}/common/ulist.cpp
+    ${ICU_SOURCE_DIR}/common/usetiter.cpp
+    ${ICU_SOURCE_DIR}/common/static_unicode_sets.cpp
+    ${ICU_SOURCE_DIR}/common/ustrcase_locale.cpp
     ${ICU_SOURCE_DIR}/common/ustrenum.cpp
     ${ICU_SOURCE_DIR}/common/utypes.cpp)
 if(WIN32)
