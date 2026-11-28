@@ -218,6 +218,98 @@ void Test64BitScalarDescriptorVccLoAndRefusals() {
     ExpectThrows({0xDC308000u, 0x00690001u}, "FLAT scalar address register range overflow");
 }
 
+void TestDsSrc2_64BitOperations() {
+    struct Entry {
+        std::uint32_t encoding;
+        RdnaOpcode rdnaOpcode;
+        IrOpcode irOpcode;
+        bool isWrite;
+    };
+    constexpr std::array<Entry, 15> entries = {{
+        {0xc0u, RdnaOpcode::DsAddSrc2U64, IrOpcode::SharedAtomicIAdd64, false},
+        {0xc1u, RdnaOpcode::DsSubSrc2U64, IrOpcode::SharedAtomicISub64, false},
+        {0xc2u, RdnaOpcode::DsRsubSrc2U64, IrOpcode::SharedAtomicRsub64, false},
+        {0xc3u, RdnaOpcode::DsIncSrc2U64, IrOpcode::SharedAtomicInc64, false},
+        {0xc4u, RdnaOpcode::DsDecSrc2U64, IrOpcode::SharedAtomicDec64, false},
+        {0xc5u, RdnaOpcode::DsMinSrc2I64, IrOpcode::SharedAtomicSMin64, false},
+        {0xc6u, RdnaOpcode::DsMaxSrc2I64, IrOpcode::SharedAtomicSMax64, false},
+        {0xc7u, RdnaOpcode::DsMinSrc2U64, IrOpcode::SharedAtomicUMin64, false},
+        {0xc8u, RdnaOpcode::DsMaxSrc2U64, IrOpcode::SharedAtomicUMax64, false},
+        {0xc9u, RdnaOpcode::DsAndSrc2B64, IrOpcode::SharedAtomicAnd64, false},
+        {0xcau, RdnaOpcode::DsOrSrc2B64, IrOpcode::SharedAtomicOr64, false},
+        {0xcbu, RdnaOpcode::DsXorSrc2B64, IrOpcode::SharedAtomicXor64, false},
+        {0xcdu, RdnaOpcode::DsWriteSrc2B64, IrOpcode::WriteSharedU32x2, true},
+        {0xd2u, RdnaOpcode::DsMinSrc2F64, IrOpcode::SharedAtomicFMin64, false},
+        {0xd3u, RdnaOpcode::DsMaxSrc2F64, IrOpcode::SharedAtomicFMax64, false},
+    }};
+
+    for (const auto& entry : entries) {
+        const std::uint32_t posWord0 = (0x36u << 26u) | (entry.encoding << 18u) | 4u;
+        const std::uint32_t word1 = 3u;
+        const std::array<std::uint32_t, 2> posWords = {posWord0, word1};
+        const RdnaInstruction inst = DecodeRdnaMemoryOp(std::span<const std::uint32_t>(posWords), 0u);
+
+        EXPECT_EQ(inst.family, RdnaInstructionFamily::DS);
+        EXPECT_EQ(inst.op, entry.rdnaOpcode);
+        EXPECT_EQ(inst.dataDwordCount, 2u);
+        EXPECT_EQ(inst.dataBits, 32u);
+        EXPECT_EQ(inst.sourceCount, 1u);
+        EXPECT_EQ(inst.source0.kind, RdnaOperandKind::VectorRegister);
+        EXPECT_EQ(inst.source0.reg, 3u);
+        EXPECT_EQ(inst.memoryOffset, 0);
+        EXPECT_EQ(inst.secondaryOffset, 16);
+
+        IrProgram program;
+        auto& block = program.CreateBlock();
+        program.SetEntryBlock(block);
+        TranslationContext context(program, block, 256);
+        context.TranslateInstruction(inst);
+
+        bool foundLoad = false;
+        bool foundConstructU64 = false;
+        bool foundOp = false;
+        for (const auto* val : block.Instructions()) {
+            if (val->Opcode() == IrOpcode::LoadSharedU32x2) {
+                foundLoad = true;
+                EXPECT_EQ(program.Resources().memoryInfo[val->Flags<MemoryFlags>().index].offset, 16);
+            }
+            if (val->Opcode() == IrOpcode::CompositeConstructU64) {
+                foundConstructU64 = true;
+            }
+            if (val->Opcode() == entry.irOpcode) {
+                foundOp = true;
+                EXPECT_EQ(program.Resources().memoryInfo[val->Flags<MemoryFlags>().index].offset, 0);
+            }
+        }
+        EXPECT_EQ(foundLoad, true);
+        EXPECT_EQ(foundConstructU64, !entry.isWrite);
+        EXPECT_EQ(foundOp, true);
+
+        const std::uint32_t negOffset = 0x7ffeu;
+        const std::uint32_t negWord0 = (0x36u << 26u) | (entry.encoding << 18u) | negOffset;
+        const RdnaInstruction negInst = DecodeRdnaMemoryOp(std::span<const std::uint32_t>(std::array{negWord0, word1}), 0u);
+        EXPECT_EQ(negInst.secondaryOffset, -8);
+
+        const std::uint32_t addrOffsetWord0 = (0x36u << 26u) | (entry.encoding << 18u) | (0x80u << 8u);
+        ExpectThrows({addrOffsetWord0, word1}, "DS src2 operation with the offset taken from the address is not supported");
+    }
+
+    const std::uint32_t gdsWord0 = (0x36u << 26u) | (0xc0u << 18u) | (1u << 17u) | 2u;
+    const RdnaInstruction gdsInst = DecodeRdnaMemoryOp(std::span<const std::uint32_t>(std::array{gdsWord0, 0u}), 0u);
+    IrProgram program;
+    auto& block = program.CreateBlock();
+    program.SetEntryBlock(block);
+    TranslationContext context(program, block, 256);
+    bool gdsThrew = false;
+    try {
+        context.TranslateInstruction(gdsInst);
+    } catch (const std::runtime_error& e) {
+        gdsThrew = true;
+        EXPECT_EQ(std::string_view(e.what()), std::string_view("GDS src2 operations are not supported"));
+    }
+    EXPECT_EQ(gdsThrew, true);
+}
+
 }
 
 int main() {
@@ -225,5 +317,6 @@ int main() {
     TestDsWriteAddtidTolerance();
     TestDsReadAddtidTolerance();
     Test64BitScalarDescriptorVccLoAndRefusals();
+    TestDsSrc2_64BitOperations();
     return 0;
 }
