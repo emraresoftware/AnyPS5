@@ -6,13 +6,6 @@
 
 struct UConverterSharedData;
 
-namespace Icu {
-using ConverterFromUCallback = void (APS5_VABI*)(const void*, ConverterFromUnicodeArgs*, const char16_t*, std::int32_t,
-                                                 std::int32_t, std::int32_t, std::int32_t*);
-using ConverterToUCallback = void (APS5_VABI*)(const void*, ConverterToUnicodeArgs*, const char*, std::int32_t,
-                                               std::int32_t, std::int32_t*);
-}
-
 extern "C" {
 UConverter* APS5_VABI ucnv_open(const char* converterName, std::int32_t* err);
 void APS5_VABI ucnv_close(UConverter* converter);
@@ -20,11 +13,6 @@ void APS5_VABI ucnv_reset(UConverter* converter);
 const char* APS5_VABI ucnv_getName(const UConverter* converter, std::int32_t* err);
 void APS5_VABI ucnv_setFallback(UConverter* cnv, std::int8_t usesFallback);
 void APS5_VABI ucnv_setSubstChars(UConverter* converter, const char* subChars, std::int8_t len, std::int32_t* err);
-void APS5_VABI ucnv_setFromUCallBack(UConverter* converter, Icu::ConverterFromUCallback newAction,
-                                     const void* newContext, Icu::ConverterFromUCallback* oldAction,
-                                     const void** oldContext, std::int32_t* err);
-void APS5_VABI ucnv_setToUCallBack(UConverter* converter, Icu::ConverterToUCallback newAction, const void* newContext,
-                                   Icu::ConverterToUCallback* oldAction, const void** oldContext, std::int32_t* err);
 void APS5_VABI ucnv_fromUnicode(UConverter* converter, char** target, const char* targetLimit, const char16_t** source,
                                 const char16_t* sourceLimit, std::int32_t* offsets, std::int8_t flush,
                                 std::int32_t* err);
@@ -81,10 +69,6 @@ std::int32_t APS5_VABI ucnv_toAlgorithmic_nid_postfix(std::int32_t algorithmicTy
                                                       std::int32_t sourceLength, std::int32_t* errorCode);
 std::int32_t APS5_VABI ucnv_flushCache_nid_postfix();
 void APS5_VABI ucnv_enableCleanup_nid_postfix();
-void APS5_VABI ucnv_getFromUCallBack_nid_postfix(const UConverter* converter, Icu::ConverterFromUCallback* action,
-                                                 const void** context);
-void APS5_VABI ucnv_getToUCallBack_nid_postfix(const UConverter* converter, Icu::ConverterToUCallback* action,
-                                               const void** context);
 void APS5_VABI ucnv_cbFromUWriteUChars_nid_postfix(Icu::ConverterFromUnicodeArgs* args, const char16_t** source,
                                                    const char16_t* sourceLimit, std::int32_t offsetIndex,
                                                    std::int32_t* err);
