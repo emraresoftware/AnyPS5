@@ -126,6 +126,116 @@ void TestScalarStores() {
     }
 }
 
+void TestScalarAtomics32() {
+    struct Entry {
+        std::uint32_t opcode;
+        RdnaOpcode rdnaOpcode;
+        IrOpcode irOpcode;
+        bool compare;
+    };
+    constexpr std::array<Entry, 13> entries = {{
+        {0x80u, RdnaOpcode::SAtomicSwap, IrOpcode::AddressAtomicSwap32, false},
+        {0x81u, RdnaOpcode::SAtomicCmpswap, IrOpcode::AddressAtomicCmpSwap32, true},
+        {0x82u, RdnaOpcode::SAtomicAdd, IrOpcode::AddressAtomicIAdd32, false},
+        {0x83u, RdnaOpcode::SAtomicSub, IrOpcode::AddressAtomicISub32, false},
+        {0x84u, RdnaOpcode::SAtomicSmin, IrOpcode::AddressAtomicSMin32, false},
+        {0x85u, RdnaOpcode::SAtomicUmin, IrOpcode::AddressAtomicUMin32, false},
+        {0x86u, RdnaOpcode::SAtomicSmax, IrOpcode::AddressAtomicSMax32, false},
+        {0x87u, RdnaOpcode::SAtomicUmax, IrOpcode::AddressAtomicUMax32, false},
+        {0x88u, RdnaOpcode::SAtomicAnd, IrOpcode::AddressAtomicAnd32, false},
+        {0x89u, RdnaOpcode::SAtomicOr, IrOpcode::AddressAtomicOr32, false},
+        {0x8au, RdnaOpcode::SAtomicXor, IrOpcode::AddressAtomicXor32, false},
+        {0x8bu, RdnaOpcode::SAtomicInc, IrOpcode::AddressAtomicInc32, false},
+        {0x8cu, RdnaOpcode::SAtomicDec, IrOpcode::AddressAtomicDec32, false},
+    }};
+
+    for (const auto& entry : entries) {
+        for (const bool glc : {false, true}) {
+            constexpr std::uint32_t sdata = 12u;
+            constexpr std::uint32_t sbase = 4u;
+            constexpr std::uint32_t soffset = 20u;
+            constexpr std::uint32_t immediate = 0x124u;
+            const std::uint32_t word0 = (0x3du << 26u) | (entry.opcode << 18u) | (glc ? (1u << 16u) : 0u) | (sdata << 6u) | sbase;
+            const std::uint32_t word1 = (soffset << 25u) | immediate;
+            const std::array words{word0, word1};
+            const RdnaInstruction inst = DecodeRdnaInstruction(0x80u, words, 0u);
+
+            EXPECT_EQ(inst.family, RdnaInstructionFamily::SMEM);
+            EXPECT_EQ(inst.op, entry.rdnaOpcode);
+            EXPECT_EQ(inst.glc, glc);
+            EXPECT_EQ(inst.destination.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.destination.reg, sdata);
+            EXPECT_EQ(inst.source0.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.source0.reg, sbase * 2u);
+            EXPECT_EQ(inst.source1.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.source1.reg, soffset);
+            EXPECT_EQ(inst.memoryOffset, static_cast<std::int32_t>(immediate));
+            EXPECT_EQ(inst.dataDwordCount, 1u);
+            EXPECT_EQ(inst.dataBits, 32u);
+
+            IrProgram program;
+            auto& block = program.CreateBlock();
+            program.SetEntryBlock(block);
+            TranslationContext context(program, block, 256);
+            context.TranslateInstruction(inst);
+
+            bool foundAddressResource = false;
+            bool foundAtomic = false;
+            bool foundSetScalar = false;
+            for (const auto* value : block.Instructions()) {
+                if (value->Opcode() == IrOpcode::GetAddressResource) foundAddressResource = true;
+                if (value->Opcode() == entry.irOpcode) {
+                    foundAtomic = true;
+                    const MemoryInfo& memory = program.Resources().memoryInfo[value->Flags<MemoryFlags>().index];
+                    EXPECT_EQ(memory.kind, ResourceKind::ScalarAddress);
+                    EXPECT_EQ(memory.offset, immediate);
+                    EXPECT_EQ(value->ArgumentCount(), entry.compare ? 6u : 5u);
+                    const IrValue* data = value->Argument(3u)->Resolve();
+                    EXPECT_EQ(data->Opcode(), IrOpcode::GetScalarRegister);
+                    EXPECT_EQ(data->Argument(0u)->Register().index, entry.compare ? sdata + 1u : sdata);
+                    if (entry.compare) {
+                        const IrValue* comparator = value->Argument(4u)->Resolve();
+                        EXPECT_EQ(comparator->Opcode(), IrOpcode::GetScalarRegister);
+                        EXPECT_EQ(comparator->Argument(0u)->Register().index, sdata);
+                    }
+                }
+                if (value->Opcode() == IrOpcode::SetScalarRegister && value->Argument(0u)->Register().index == sdata) {
+                    foundSetScalar = true;
+                }
+            }
+            EXPECT_EQ(foundAddressResource, true);
+            EXPECT_EQ(foundAtomic, true);
+            EXPECT_EQ(foundSetScalar, glc);
+        }
+    }
+
+    {
+        constexpr std::uint32_t sdata = 8u;
+        constexpr std::uint32_t soffset = 22u;
+        constexpr std::uint32_t immediate = 0x40u;
+        const std::uint32_t word0 = (0x3du << 26u) | (0x82u << 18u) | (1u << 16u) | (sdata << 6u) | 53u;
+        const std::uint32_t word1 = (soffset << 25u) | immediate;
+        const RdnaInstruction inst = DecodeRdnaInstruction(0x40u, std::array{word0, word1}, 0u);
+        EXPECT_EQ(inst.op, RdnaOpcode::SAtomicAdd);
+        EXPECT_EQ(inst.source0.kind, RdnaOperandKind::VccLo);
+        EXPECT_EQ(inst.glc, true);
+
+        IrProgram program;
+        auto& block = program.CreateBlock();
+        program.SetEntryBlock(block);
+        TranslationContext context(program, block, 256);
+        context.TranslateInstruction(inst);
+
+        bool foundAtomic = false;
+        for (const auto* value : block.Instructions()) {
+            if (value->Opcode() != IrOpcode::AddressAtomicIAdd32) continue;
+            foundAtomic = true;
+            EXPECT_EQ(program.Resources().memoryInfo[value->Flags<MemoryFlags>().index].kind, ResourceKind::ScalarAddress);
+        }
+        EXPECT_EQ(foundAtomic, true);
+    }
+}
+
 void TestDsWriteAddtidTolerance() {
     constexpr std::array<std::uint32_t, 3> data1Values = {0u, 42u, 255u};
     for (const std::uint32_t data1 : data1Values) {
@@ -383,6 +493,7 @@ void TestDsSrc2_64BitOperations() {
 int main() {
     TestScalarLoadCacheFlags();
     TestScalarStores();
+    TestScalarAtomics32();
     TestDsWriteAddtidTolerance();
     TestDsReadAddtidTolerance();
     Test64BitScalarDescriptorVccLoAndRefusals();

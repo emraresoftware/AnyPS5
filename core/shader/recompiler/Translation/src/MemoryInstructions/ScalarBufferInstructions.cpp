@@ -72,6 +72,28 @@ bool TranslationContext::sStore(const RdnaInstruction& inst, bool raw) {
     return true;
 }
 
+bool TranslationContext::sAtomic(const RdnaInstruction& inst, IrOpcode opcode) {
+    const MemoryInfo memory = scalarMemoryInfoFromInstruction(inst, true);
+    const std::uint32_t baseCode = inst.source0.kind == RdnaOperandKind::VccLo ? 106u : inst.source0.reg;
+    IrValue* resource = getScalarAddressResource(baseCode);
+    const IrU32 offset = readU32(inst.source1);
+    const MemoryFlags flags = addMemoryInfo(memory, inst.programCounter);
+    IrValue& active = ir.ConstantBool(true);
+    IrValue* result;
+    if (opcode == IrOpcode::AddressAtomicCmpSwap32) {
+        const IrU32 comparator = readRawU32(inst.destination);
+        const IrU32 value = readRawU32(offsetOperand(inst.destination, 1u));
+        result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &offset.Value(), &ir.Constant(0u), &value.Value(), &comparator.Value(), &active}, flags);
+    } else {
+        const IrU32 value = readRawU32(inst.destination);
+        result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &offset.Value(), &ir.Constant(0u), &value.Value(), &active}, flags);
+    }
+    if (inst.glc) {
+        writeOperand(inst.destination, result);
+    }
+    return true;
+}
+
 bool TranslationContext::sScratchLoad(const RdnaInstruction& /*inst*/) {
     throw std::runtime_error("s_scratch_load not yet implemented: wave-uniform or swizzled scratch layout required");
 }

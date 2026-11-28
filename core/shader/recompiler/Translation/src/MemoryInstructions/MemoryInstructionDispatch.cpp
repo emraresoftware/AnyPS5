@@ -62,6 +62,32 @@ bool TranslationContext::emitMemory(const RdnaInstruction& inst) {
     case RdnaOpcode::SBufferStoreDwordx2:
     case RdnaOpcode::SBufferStoreDwordx4:
         return sStore(inst, false);
+    case RdnaOpcode::SAtomicSwap:
+        return sAtomic(inst, IrOpcode::AddressAtomicSwap32);
+    case RdnaOpcode::SAtomicCmpswap:
+        return sAtomic(inst, IrOpcode::AddressAtomicCmpSwap32);
+    case RdnaOpcode::SAtomicAdd:
+        return sAtomic(inst, IrOpcode::AddressAtomicIAdd32);
+    case RdnaOpcode::SAtomicSub:
+        return sAtomic(inst, IrOpcode::AddressAtomicISub32);
+    case RdnaOpcode::SAtomicSmin:
+        return sAtomic(inst, IrOpcode::AddressAtomicSMin32);
+    case RdnaOpcode::SAtomicUmin:
+        return sAtomic(inst, IrOpcode::AddressAtomicUMin32);
+    case RdnaOpcode::SAtomicSmax:
+        return sAtomic(inst, IrOpcode::AddressAtomicSMax32);
+    case RdnaOpcode::SAtomicUmax:
+        return sAtomic(inst, IrOpcode::AddressAtomicUMax32);
+    case RdnaOpcode::SAtomicAnd:
+        return sAtomic(inst, IrOpcode::AddressAtomicAnd32);
+    case RdnaOpcode::SAtomicOr:
+        return sAtomic(inst, IrOpcode::AddressAtomicOr32);
+    case RdnaOpcode::SAtomicXor:
+        return sAtomic(inst, IrOpcode::AddressAtomicXor32);
+    case RdnaOpcode::SAtomicInc:
+        return sAtomic(inst, IrOpcode::AddressAtomicInc32);
+    case RdnaOpcode::SAtomicDec:
+        return sAtomic(inst, IrOpcode::AddressAtomicDec32);
     case RdnaOpcode::SScratchLoadDword:
     case RdnaOpcode::SScratchLoadDwordx2:
     case RdnaOpcode::SScratchLoadDwordx4:
