@@ -58,6 +58,74 @@ void TestScalarLoadCacheFlags() {
     }
 }
 
+void TestScalarStores() {
+    struct Entry {
+        std::uint32_t opcode;
+        RdnaOpcode rdnaOpcode;
+        IrOpcode irOpcode;
+        std::uint32_t dataDwords;
+        bool raw;
+    };
+    constexpr std::array<Entry, 6> entries = {{
+        {0x10u, RdnaOpcode::SStoreDword, IrOpcode::StoreAddressU32, 1u, true},
+        {0x11u, RdnaOpcode::SStoreDwordx2, IrOpcode::StoreAddressU32, 2u, true},
+        {0x12u, RdnaOpcode::SStoreDwordx4, IrOpcode::StoreAddressU32, 4u, true},
+        {0x18u, RdnaOpcode::SBufferStoreDword, IrOpcode::StoreBufferU32, 1u, false},
+        {0x19u, RdnaOpcode::SBufferStoreDwordx2, IrOpcode::StoreBufferU32, 2u, false},
+        {0x1au, RdnaOpcode::SBufferStoreDwordx4, IrOpcode::StoreBufferU32, 4u, false},
+    }};
+
+    for (const auto& entry : entries) {
+        constexpr std::uint32_t sdata = 12u;
+        constexpr std::uint32_t sbase = 4u;
+        constexpr std::uint32_t soffset = 20u;
+        constexpr std::uint32_t immediate = 0x123u;
+        const std::uint32_t word0 = (0x3du << 26u) | (entry.opcode << 18u) | (sdata << 6u) | sbase;
+        const std::uint32_t word1 = (soffset << 25u) | immediate;
+        const std::array words{word0, word1};
+        const RdnaInstruction inst = DecodeRdnaInstruction(0x80u, words, 0u);
+
+        EXPECT_EQ(inst.family, RdnaInstructionFamily::SMEM);
+        EXPECT_EQ(inst.op, entry.rdnaOpcode);
+        EXPECT_EQ(inst.destination.kind, RdnaOperandKind::ScalarRegister);
+        EXPECT_EQ(inst.destination.reg, sdata);
+        EXPECT_EQ(inst.source0.kind, RdnaOperandKind::ScalarRegister);
+        EXPECT_EQ(inst.source0.reg, sbase * 2u);
+        EXPECT_EQ(inst.source1.kind, RdnaOperandKind::ScalarRegister);
+        EXPECT_EQ(inst.source1.reg, soffset);
+        EXPECT_EQ(inst.memoryOffset, static_cast<std::int32_t>(immediate));
+        EXPECT_EQ(inst.dataDwordCount, entry.dataDwords);
+        EXPECT_EQ(inst.dataBits, 32u);
+
+        IrProgram program;
+        auto& block = program.CreateBlock();
+        program.SetEntryBlock(block);
+        TranslationContext context(program, block, 256);
+        context.TranslateInstruction(inst);
+
+        std::uint32_t storeCount = 0u;
+        bool foundAddressResource = false;
+        bool foundBufferResource = false;
+        for (const auto* value : block.Instructions()) {
+            if (value->Opcode() == IrOpcode::GetAddressResource) foundAddressResource = true;
+            if (value->Opcode() == IrOpcode::GetBufferResource) foundBufferResource = true;
+            if (value->Opcode() != entry.irOpcode) continue;
+            const MemoryInfo& memory = program.Resources().memoryInfo[value->Flags<MemoryFlags>().index];
+            EXPECT_EQ(memory.kind, entry.raw ? ResourceKind::ScalarAddress : ResourceKind::ScalarBuffer);
+            EXPECT_EQ(memory.offset, immediate + storeCount * 4u);
+            EXPECT_EQ(memory.componentIndex, storeCount);
+            EXPECT_EQ(value->ArgumentCount(), entry.raw ? 5u : 6u);
+            const IrValue* data = value->Argument(entry.raw ? 3u : 4u)->Resolve();
+            EXPECT_EQ(data->Opcode(), IrOpcode::GetScalarRegister);
+            EXPECT_EQ(data->Argument(0u)->Register().index, sdata + storeCount);
+            ++storeCount;
+        }
+        EXPECT_EQ(storeCount, entry.dataDwords);
+        EXPECT_EQ(foundAddressResource, entry.raw);
+        EXPECT_EQ(foundBufferResource, !entry.raw);
+    }
+}
+
 void TestDsWriteAddtidTolerance() {
     constexpr std::array<std::uint32_t, 3> data1Values = {0u, 42u, 255u};
     for (const std::uint32_t data1 : data1Values) {
@@ -314,6 +382,7 @@ void TestDsSrc2_64BitOperations() {
 
 int main() {
     TestScalarLoadCacheFlags();
+    TestScalarStores();
     TestDsWriteAddtidTolerance();
     TestDsReadAddtidTolerance();
     Test64BitScalarDescriptorVccLoAndRefusals();

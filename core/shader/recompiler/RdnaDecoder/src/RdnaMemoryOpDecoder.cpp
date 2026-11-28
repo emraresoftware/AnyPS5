@@ -71,6 +71,9 @@ constexpr MemoryOpcodeInfo smemOpcodes[] = {
     {0x02u, RdnaOpcode::SLoadDwordx4, 4, 32, false, false, false},
     {0x03u, RdnaOpcode::SLoadDwordx8, 8, 32, false, false, false},
     {0x04u, RdnaOpcode::SLoadDwordx16, 16, 32, false, false, false},
+    {0x10u, RdnaOpcode::SStoreDword, 1, 32, false, false, false},
+    {0x11u, RdnaOpcode::SStoreDwordx2, 2, 32, false, false, false},
+    {0x12u, RdnaOpcode::SStoreDwordx4, 4, 32, false, false, false},
     {0x05u, RdnaOpcode::SScratchLoadDword, 1, 32, false, false, false},
     {0x06u, RdnaOpcode::SScratchLoadDwordx2, 2, 32, false, false, false},
     {0x07u, RdnaOpcode::SScratchLoadDwordx4, 4, 32, false, false, false},
@@ -79,6 +82,9 @@ constexpr MemoryOpcodeInfo smemOpcodes[] = {
     {0x0au, RdnaOpcode::SBufferLoadDwordx4, 4, 32, false, false, false},
     {0x0bu, RdnaOpcode::SBufferLoadDwordx8, 8, 32, false, false, false},
     {0x0cu, RdnaOpcode::SBufferLoadDwordx16, 16, 32, false, false, false},
+    {0x18u, RdnaOpcode::SBufferStoreDword, 1, 32, false, false, false},
+    {0x19u, RdnaOpcode::SBufferStoreDwordx2, 2, 32, false, false, false},
+    {0x1au, RdnaOpcode::SBufferStoreDwordx4, 4, 32, false, false, false},
 };
 
 constexpr MemoryOpcodeInfo mubufOpcodes[] = {
