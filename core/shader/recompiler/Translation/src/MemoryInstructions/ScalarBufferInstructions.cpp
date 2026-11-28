@@ -80,7 +80,14 @@ bool TranslationContext::sAtomic(const RdnaInstruction& inst, IrOpcode opcode) {
     const MemoryFlags flags = addMemoryInfo(memory, inst.programCounter);
     IrValue& active = ir.ConstantBool(true);
     IrValue* result;
-    if (opcode == IrOpcode::AddressAtomicCmpSwap32) {
+    if (opcode == IrOpcode::AddressAtomicCmpSwap64) {
+        const IrU64 comparator = readU64(inst.destination);
+        const IrU64 value = readU64(offsetOperand(inst.destination, 2u));
+        result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &offset.Value(), &ir.Constant(0u), &value.Value(), &comparator.Value(), &active}, flags);
+    } else if (IrOpcodeType(opcode) == IrType::U64) {
+        const IrU64 value = readU64(inst.destination);
+        result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &offset.Value(), &ir.Constant(0u), &value.Value(), &active}, flags);
+    } else if (opcode == IrOpcode::AddressAtomicCmpSwap32) {
         const IrU32 comparator = readRawU32(inst.destination);
         const IrU32 value = readRawU32(offsetOperand(inst.destination, 1u));
         result = &ir.Emit(opcode, IrOpcodeType(opcode), {resource, &offset.Value(), &ir.Constant(0u), &value.Value(), &comparator.Value(), &active}, flags);

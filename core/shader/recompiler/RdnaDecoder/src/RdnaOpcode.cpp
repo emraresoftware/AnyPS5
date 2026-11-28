@@ -659,6 +659,19 @@ bool IsScalarMemoryOpcode(RdnaOpcode opcode) {
         case RdnaOpcode::SAtomicXor:
         case RdnaOpcode::SAtomicInc:
         case RdnaOpcode::SAtomicDec:
+        case RdnaOpcode::SAtomicSwapX2:
+        case RdnaOpcode::SAtomicCmpswapX2:
+        case RdnaOpcode::SAtomicAddX2:
+        case RdnaOpcode::SAtomicSubX2:
+        case RdnaOpcode::SAtomicSminX2:
+        case RdnaOpcode::SAtomicUminX2:
+        case RdnaOpcode::SAtomicSmaxX2:
+        case RdnaOpcode::SAtomicUmaxX2:
+        case RdnaOpcode::SAtomicAndX2:
+        case RdnaOpcode::SAtomicOrX2:
+        case RdnaOpcode::SAtomicXorX2:
+        case RdnaOpcode::SAtomicIncX2:
+        case RdnaOpcode::SAtomicDecX2:
         case RdnaOpcode::SBufferLoadDword:
         case RdnaOpcode::SBufferLoadDwordx2:
         case RdnaOpcode::SBufferLoadDwordx4:

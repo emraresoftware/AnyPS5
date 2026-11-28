@@ -179,11 +179,17 @@ std::uint32_t DeviceAddressFromWords(SpirvEmitterState& state, std::uint32_t low
     return Binary(state, spv::OpBitwiseOr, TypeScalarU64(state), low64, high64);
 }
 
+std::uint32_t scalarAddressAlignMask(const MemoryInfo& mem) {
+    const std::uint32_t bytes = mem.dataDwords * (mem.dataBits / 8u);
+    const std::uint32_t align = bytes >= 8u && (bytes & (bytes - 1u)) == 0u ? bytes : 4u;
+    return ~(align - 1u);
+}
+
 std::uint32_t GuestAddressBase(SpirvValueEmitContext& ctx, const IrValue& inst, const MemoryInfo& mem) {
     auto& state = ctx.state;
     auto low = ctx.Arg(inst, 1);
     if (mem.kind == ResourceKind::ScalarAddress) {
-        low = Binary(state, spv::OpBitwiseAnd, TypeU32(state), low, ConstantU32(state, ~3u));
+        low = Binary(state, spv::OpBitwiseAnd, TypeU32(state), low, ConstantU32(state, scalarAddressAlignMask(mem)));
     }
     if (mem.addressIsFull) {
         return DeviceAddressFromWords(state, low, ctx.Arg(inst, 2));
@@ -201,7 +207,7 @@ std::uint32_t GuestAddress(SpirvValueEmitContext& ctx, const IrValue& inst, cons
     const auto address = GuestAddressBase(ctx, inst, mem);
     auto immediate = static_cast<std::int32_t>(mem.offset);
     if (mem.kind == ResourceKind::ScalarAddress) {
-        immediate = static_cast<std::int32_t>(static_cast<std::uint32_t>(immediate) & ~3u);
+        immediate = static_cast<std::int32_t>(static_cast<std::uint32_t>(immediate) & scalarAddressAlignMask(mem));
     }
     return AddBdaImmediate(ctx, inst, address, immediate);
 }
@@ -209,7 +215,7 @@ std::uint32_t GuestAddress(SpirvValueEmitContext& ctx, const IrValue& inst, cons
 std::uint32_t GuestAddressLow(SpirvValueEmitContext& ctx, const IrValue& inst, const MemoryInfo& mem) {
     const auto low = ctx.Arg(inst, 1);
     if (mem.kind != ResourceKind::ScalarAddress) return low;
-    return Binary(ctx.state, spv::OpBitwiseAnd, TypeU32(ctx.state), low, ConstantU32(ctx.state, ~3u));
+    return Binary(ctx.state, spv::OpBitwiseAnd, TypeU32(ctx.state), low, ConstantU32(ctx.state, scalarAddressAlignMask(mem)));
 }
 
 std::array<std::uint32_t, 4> ReadBdaDwords(SpirvValueEmitContext& ctx, const IrValue& inst, const MemoryInfo& mem, std::uint32_t dwords, std::uint32_t used) {
@@ -224,7 +230,7 @@ std::uint32_t ReadBda(SpirvValueEmitContext& ctx, const IrValue& inst, const Mem
     const auto* anchor = FindBdaAnchor(ctx.state, inst);
     if (anchor == nullptr) return lookup()[0];
     auto immediate = mem.offset;
-    if (mem.kind == ResourceKind::ScalarAddress) immediate &= ~3u;
+    if (mem.kind == ResourceKind::ScalarAddress) immediate &= scalarAddressAlignMask(mem);
     return EmitAnchoredBdaRead(ctx.state, inst, *anchor, GuestAddressLow(ctx, inst, mem), static_cast<std::int32_t>(immediate), bits, 1u, 1u, lookup)[0];
 }
 

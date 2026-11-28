@@ -236,6 +236,170 @@ void TestScalarAtomics32() {
     }
 }
 
+void ExpectScalarU64(const IrValue* value, std::uint32_t low, std::uint32_t high) {
+    const IrValue* pair = value->Resolve();
+    EXPECT_EQ(pair->Opcode(), IrOpcode::CompositeConstructU64);
+    const IrValue* lo = pair->Argument(0u)->Resolve();
+    const IrValue* hi = pair->Argument(1u)->Resolve();
+    EXPECT_EQ(lo->Opcode(), IrOpcode::GetScalarRegister);
+    EXPECT_EQ(hi->Opcode(), IrOpcode::GetScalarRegister);
+    EXPECT_EQ(lo->Argument(0u)->Register().index, low);
+    EXPECT_EQ(hi->Argument(0u)->Register().index, high);
+}
+
+void TestScalarAtomics64() {
+    struct Entry {
+        std::uint32_t opcode;
+        RdnaOpcode rdnaOpcode;
+        IrOpcode irOpcode;
+        bool compare;
+    };
+    constexpr std::array<Entry, 13> entries = {{
+        {0xa0u, RdnaOpcode::SAtomicSwapX2, IrOpcode::AddressAtomicSwap64, false},
+        {0xa1u, RdnaOpcode::SAtomicCmpswapX2, IrOpcode::AddressAtomicCmpSwap64, true},
+        {0xa2u, RdnaOpcode::SAtomicAddX2, IrOpcode::AddressAtomicIAdd64, false},
+        {0xa3u, RdnaOpcode::SAtomicSubX2, IrOpcode::AddressAtomicISub64, false},
+        {0xa4u, RdnaOpcode::SAtomicSminX2, IrOpcode::AddressAtomicSMin64, false},
+        {0xa5u, RdnaOpcode::SAtomicUminX2, IrOpcode::AddressAtomicUMin64, false},
+        {0xa6u, RdnaOpcode::SAtomicSmaxX2, IrOpcode::AddressAtomicSMax64, false},
+        {0xa7u, RdnaOpcode::SAtomicUmaxX2, IrOpcode::AddressAtomicUMax64, false},
+        {0xa8u, RdnaOpcode::SAtomicAndX2, IrOpcode::AddressAtomicAnd64, false},
+        {0xa9u, RdnaOpcode::SAtomicOrX2, IrOpcode::AddressAtomicOr64, false},
+        {0xaau, RdnaOpcode::SAtomicXorX2, IrOpcode::AddressAtomicXor64, false},
+        {0xabu, RdnaOpcode::SAtomicIncX2, IrOpcode::AddressAtomicInc64, false},
+        {0xacu, RdnaOpcode::SAtomicDecX2, IrOpcode::AddressAtomicDec64, false},
+    }};
+
+    for (const auto& entry : entries) {
+        for (const bool glc : {false, true}) {
+            constexpr std::uint32_t sdata = 12u;
+            constexpr std::uint32_t sbase = 4u;
+            constexpr std::uint32_t soffset = 20u;
+            constexpr std::uint32_t immediate = 0x128u;
+            const std::uint32_t word0 = (0x3du << 26u) | (entry.opcode << 18u) | (glc ? (1u << 16u) : 0u) | (sdata << 6u) | sbase;
+            const std::uint32_t word1 = (soffset << 25u) | immediate;
+            const std::array words{word0, word1};
+            const RdnaInstruction inst = DecodeRdnaInstruction(0x100u, words, 0u);
+
+            EXPECT_EQ(inst.family, RdnaInstructionFamily::SMEM);
+            EXPECT_EQ(inst.op, entry.rdnaOpcode);
+            EXPECT_EQ(inst.opcodeId, entry.opcode);
+            EXPECT_EQ(inst.glc, glc);
+            EXPECT_EQ(inst.dlc, false);
+            EXPECT_EQ(inst.destination.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.destination.reg, sdata);
+            EXPECT_EQ(inst.source0.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.source0.reg, sbase * 2u);
+            EXPECT_EQ(inst.source1.kind, RdnaOperandKind::ScalarRegister);
+            EXPECT_EQ(inst.source1.reg, soffset);
+            EXPECT_EQ(inst.sourceCount, 2u);
+            EXPECT_EQ(inst.memoryOffset, immediate);
+            EXPECT_EQ(inst.dataDwordCount, 2u);
+            EXPECT_EQ(inst.dataBits, 32u);
+
+            IrProgram program;
+            auto& block = program.CreateBlock();
+            program.SetEntryBlock(block);
+            TranslationContext context(program, block, 256);
+            context.TranslateInstruction(inst);
+
+            bool foundAddressResource = false;
+            std::uint32_t atomicCount = 0u;
+            std::array<std::uint32_t, 4> writes{};
+            std::uint32_t setCount = 0u;
+            for (const auto* value : block.Instructions()) {
+                if (value->Opcode() == IrOpcode::GetAddressResource) foundAddressResource = true;
+                if (value->Opcode() == IrOpcode::SetScalarRegister) {
+                    ++setCount;
+                    const std::uint32_t index = value->Argument(0u)->Register().index;
+                    if (index >= sdata && index < sdata + 4u) ++writes[index - sdata];
+                    const IrValue* stored = value->Argument(1u)->Resolve();
+                    EXPECT_EQ(stored->Opcode(), IrOpcode::CompositeExtractU64);
+                    EXPECT_EQ(stored->Argument(0u)->Resolve()->Opcode(), entry.irOpcode);
+                    EXPECT_EQ(stored->Argument(1u)->HasImmediate(), true);
+                    EXPECT_EQ(stored->Argument(1u)->ImmediateU32(), index - sdata);
+                }
+                if (value->Opcode() != entry.irOpcode) continue;
+                ++atomicCount;
+                EXPECT_EQ(value->Type(), IrType::U64);
+                const MemoryInfo& memory = program.Resources().memoryInfo[value->Flags<MemoryFlags>().index];
+                EXPECT_EQ(memory.kind, ResourceKind::ScalarAddress);
+                EXPECT_EQ(memory.offset, immediate);
+                EXPECT_EQ(memory.dataDwords, 2u);
+                EXPECT_EQ(memory.dataBits, 32u);
+                EXPECT_EQ(memory.componentCount, 2u);
+                EXPECT_EQ(memory.componentIndex, 0u);
+                EXPECT_EQ(value->ArgumentCount(), entry.compare ? 6u : 5u);
+                EXPECT_EQ(value->Argument(0u)->Resolve()->Opcode(), IrOpcode::GetAddressResource);
+                const IrValue* offset = value->Argument(1u)->Resolve();
+                EXPECT_EQ(offset->Opcode(), IrOpcode::GetScalarRegister);
+                EXPECT_EQ(offset->Argument(0u)->Register().index, soffset);
+                EXPECT_EQ(value->Argument(2u)->HasImmediate(), true);
+                EXPECT_EQ(value->Argument(2u)->ImmediateU32(), 0u);
+                if (entry.compare) {
+                    ExpectScalarU64(value->Argument(3u), sdata + 2u, sdata + 3u);
+                    ExpectScalarU64(value->Argument(4u), sdata, sdata + 1u);
+                } else {
+                    ExpectScalarU64(value->Argument(3u), sdata, sdata + 1u);
+                }
+                const IrValue* active = value->Argument(value->ArgumentCount() - 1u)->Resolve();
+                EXPECT_EQ(active->Type(), IrType::Bool);
+                EXPECT_EQ(active->HasImmediate(), true);
+                EXPECT_EQ(active->ImmediateU32(), 1u);
+            }
+            EXPECT_EQ(foundAddressResource, true);
+            EXPECT_EQ(atomicCount, 1u);
+            EXPECT_EQ(setCount, glc ? 2u : 0u);
+            EXPECT_EQ(writes[0], glc ? 1u : 0u);
+            EXPECT_EQ(writes[1], glc ? 1u : 0u);
+            EXPECT_EQ(writes[2], 0u);
+            EXPECT_EQ(writes[3], 0u);
+        }
+    }
+
+    {
+        constexpr std::uint32_t sdata = 8u;
+        constexpr std::uint32_t soffset = 22u;
+        constexpr std::uint32_t immediate = 0x1fffffu;
+        const std::uint32_t word0 = (0x3du << 26u) | (0xa2u << 18u) | (1u << 16u) | (sdata << 6u) | 53u;
+        const std::uint32_t word1 = (soffset << 25u) | immediate;
+        const RdnaInstruction inst = DecodeRdnaInstruction(0x40u, std::array{word0, word1}, 0u);
+        EXPECT_EQ(inst.op, RdnaOpcode::SAtomicAddX2);
+        EXPECT_EQ(inst.source0.kind, RdnaOperandKind::VccLo);
+        EXPECT_EQ(inst.glc, true);
+        EXPECT_EQ(inst.memoryOffset, 0xffffffffu);
+        EXPECT_EQ(inst.dataDwordCount, 2u);
+
+        IrProgram program;
+        auto& block = program.CreateBlock();
+        program.SetEntryBlock(block);
+        TranslationContext context(program, block, 256);
+        context.TranslateInstruction(inst);
+
+        bool foundAtomic = false;
+        std::uint32_t setLow = 0u;
+        std::uint32_t setHigh = 0u;
+        for (const auto* value : block.Instructions()) {
+            if (value->Opcode() == IrOpcode::SetScalarRegister && value->Argument(0u)->Register().index == sdata) ++setLow;
+            if (value->Opcode() == IrOpcode::SetScalarRegister && value->Argument(0u)->Register().index == sdata + 1u) ++setHigh;
+            if (value->Opcode() != IrOpcode::AddressAtomicIAdd64) continue;
+            foundAtomic = true;
+            const MemoryInfo& memory = program.Resources().memoryInfo[value->Flags<MemoryFlags>().index];
+            EXPECT_EQ(memory.kind, ResourceKind::ScalarAddress);
+            EXPECT_EQ(memory.offset, 0xffffffffu);
+            EXPECT_EQ(memory.dataDwords, 2u);
+            ExpectScalarU64(value->Argument(3u), sdata, sdata + 1u);
+            const IrValue* resource = value->Argument(0u)->Resolve();
+            EXPECT_EQ(resource->Opcode(), IrOpcode::GetAddressResource);
+            EXPECT_EQ(resource->Argument(0u)->Resolve()->Opcode(), IrOpcode::GetVccLo);
+            EXPECT_EQ(resource->Argument(1u)->Resolve()->Opcode(), IrOpcode::GetVccHi);
+        }
+        EXPECT_EQ(foundAtomic, true);
+        EXPECT_EQ(setLow, 1u);
+        EXPECT_EQ(setHigh, 1u);
+    }
+}
+
 void TestDsWriteAddtidTolerance() {
     constexpr std::array<std::uint32_t, 3> data1Values = {0u, 42u, 255u};
     for (const std::uint32_t data1 : data1Values) {
@@ -494,6 +658,7 @@ int main() {
     TestScalarLoadCacheFlags();
     TestScalarStores();
     TestScalarAtomics32();
+    TestScalarAtomics64();
     TestDsWriteAddtidTolerance();
     TestDsReadAddtidTolerance();
     Test64BitScalarDescriptorVccLoAndRefusals();

@@ -98,6 +98,19 @@ constexpr MemoryOpcodeInfo smemOpcodes[] = {
     {0x8au, RdnaOpcode::SAtomicXor, 1, 32, false, false, false},
     {0x8bu, RdnaOpcode::SAtomicInc, 1, 32, false, false, false},
     {0x8cu, RdnaOpcode::SAtomicDec, 1, 32, false, false, false},
+    {0xa0u, RdnaOpcode::SAtomicSwapX2, 2, 32, false, false, false},
+    {0xa1u, RdnaOpcode::SAtomicCmpswapX2, 2, 32, false, false, false},
+    {0xa2u, RdnaOpcode::SAtomicAddX2, 2, 32, false, false, false},
+    {0xa3u, RdnaOpcode::SAtomicSubX2, 2, 32, false, false, false},
+    {0xa4u, RdnaOpcode::SAtomicSminX2, 2, 32, false, false, false},
+    {0xa5u, RdnaOpcode::SAtomicUminX2, 2, 32, false, false, false},
+    {0xa6u, RdnaOpcode::SAtomicSmaxX2, 2, 32, false, false, false},
+    {0xa7u, RdnaOpcode::SAtomicUmaxX2, 2, 32, false, false, false},
+    {0xa8u, RdnaOpcode::SAtomicAndX2, 2, 32, false, false, false},
+    {0xa9u, RdnaOpcode::SAtomicOrX2, 2, 32, false, false, false},
+    {0xaau, RdnaOpcode::SAtomicXorX2, 2, 32, false, false, false},
+    {0xabu, RdnaOpcode::SAtomicIncX2, 2, 32, false, false, false},
+    {0xacu, RdnaOpcode::SAtomicDecX2, 2, 32, false, false, false},
 };
 
 constexpr MemoryOpcodeInfo mubufOpcodes[] = {
