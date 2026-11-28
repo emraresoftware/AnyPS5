@@ -73,6 +73,9 @@ jobs:
         continue-on-error: true
         run: python3 tools/progress_prs.py --output "$RUNNER_TEMP/open-pr-progress.json"
       - run: python3 tools/progress.py --require-shader-source --open-pr-estimate "$RUNNER_TEMP/open-pr-progress.json" build-wasm/web
+      - name: Fetch upstream progress snapshot fallback
+        continue-on-error: true
+        run: curl -fsSL https://boykopovar.github.io/AnyPS5/progress.json -o build-wasm/web/upstream-progress.json
       - name: Stage the input mapper
         run: |
           install -d build-wasm/web/input-mapper
