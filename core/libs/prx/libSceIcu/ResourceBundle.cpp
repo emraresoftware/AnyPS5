@@ -43,13 +43,6 @@ void CopyOut(void* destination, const void* source, std::size_t bytes, int saved
 
 extern "C" {
 
-void APS5_VABI ures_close(UResourceBundle* resB) {
-    if (!resB) {
-        return;
-    }
-    NotImplemented_nid_no_patch(__func__);
-}
-
 void APS5_VABI ures_initStackObject_nid_postfix(UResourceBundle* resB) {
     std::memset(resB, 0, Icu68ResourceBundleSize);
 }

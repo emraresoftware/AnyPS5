@@ -65,3 +65,4 @@
 #include "UprvHelpers.hpp"
 #include "Converter.hpp"
 #include "UText.hpp"
+#include "ResourceBundleApi.hpp"
